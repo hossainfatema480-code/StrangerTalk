@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>StrangerTalk</title>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial;
+  background: #101827;
+  color: white;
+}
+
+header {
+  padding: 20px;
+  text-align: center;
+  background: #19263b;
+  font-size: 25px;
+  font-weight: bold;
+}
+
+.container {
+  max-width: 500px;
+  margin: 35px auto;
+  padding: 20px;
+}
+
+.card {
+  background: #1c2b43;
+  padding: 25px;
+  border-radius: 15px;
+}
+
+input {
+  width: 100%;
+  padding: 14px;
+  margin: 10px 0;
+  border: none;
+  border-radius: 8px;
+  background: #293c58;
+  color: white;
+}
+
+button {
+  padding: 13px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  margin: 5px 0;
+  width: 100%;
+  font-weight: bold;
+}
+
+.primary {
+  background: #6c63ff;
+  color: white;
+}
+
+.secondary {
+  background: #344968;
+  color: white;
+}
+
+#chat {
+  display: none;
+}
+
+#messages {
+  height: 300px;
+  overflow-y: auto;
+  background: #101827;
+  padding: 12px;
+  border-radius: 10px;
+  margin: 15px 0;
+}
+
+.message {
+  padding: 10px;
+  margin: 8px 0;
+  background: #293c58;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  color: #8ee6ad;
+  text-align: center;
+}
+
+#roomCode {
+  text-align: center;
+  font-size: 25px;
+  letter-spacing: 5px;
+}
+</style>
+</head>
+
+<body>
+
+<header>StrangerTalk</header>
+
+<div class="container">
+
+<div class="card" id="home">
+
+<h2>Welcome to StrangerTalk</h2>
+<p>Connect through private text chat.</p>
+
+<input id="username" placeholder="Your username" maxlength="20">
+
+<button class="primary" onclick="createRoom()">
+Create Private Room
+</button>
+
+<hr>
+
+<input id="code" placeholder="Enter Room Code" maxlength="6">
+
+<button class="secondary" onclick="joinRoom()">
+Join Room
+</button>
+
+<p id="error"></p>
+
+</div>
+
+<div class="card" id="chat">
+
+<h3>Private Chat</h3>
+
+<p class="status" id="status">Waiting for partner...</p>
+
+<p>Your room code:</p>
+<div id="roomCode"></div>
+
+<div id="messages"></div>
+
+<input id="message" placeholder="Write a message...">
+
+<button class="primary" onclick="sendMessage()">
+Send Message
+</button>
+
+<button class="secondary" onclick="leaveChat()">
+Leave Chat
+</button>
+
+</div>
+
+</div>
+
+<script>
+
+const socket = io();
+
+let currentRoom = null;
+
+function getUsername() {
+  return document.getElementById("username").value.trim();
+}
+
+function showError(message) {
+  document.getElementById("error").textContent = message;
+}
+
+function openChat(code) {
+  currentRoom = code;
+
+  document.getElementById("home").style.display = "none";
+  document.getElementById("chat").style.display = "block";
+  document.getElementById("roomCode").textContent = code;
+  document.getElementById("messages").innerHTML = "";
+
+  document.getElementById("status").textContent =
+    "Waiting for partner...";
+}
+
+function createRoom() {
+  const username = getUsername();
+
+  socket.emit("createRoom", username, (result) => {
+    if (result.error) return showError(result.error);
+
+    openChat(result.code);
+    addMessage("System", "Share this code with your chat partner.");
+  });
+}
+
+function joinRoom() {
+  const username = getUsername();
+  const code = document.getElementById("code").value.trim();
+
+  socket.emit("joinRoom", { username, code }, (result) => {
+    if (result.error) return showError(result.error);
+
+    openChat(code.toUpperCase());
+    document.getElementById("status").textContent =
+      "Connected to partner!";
+    addMessage("System", "You joined the chat.");
+  });
+}
+
+function addMessage(name, text) {
+  const box = document.getElementById("messages");
+
+  const div = document.createElement("div");
+  div.className = "message";
+
+  const strong = document.createElement("strong");
+  strong.textContent = name + ": ";
+
+  const span = document.createElement("span");
+  span.textContent = text;
+
+  div.appendChild(strong);
+  div.appendChild(span);
+
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function sendMessage() {
+  const input = document.getElementById("message");
+  const message = input.value.trim();
+
+  if (!message || !currentRoom) return;
+
+  socket.emit("sendMessage", message);
+  addMessage("You", message);
+
+  input.value = "";
+}
+
+document.getElementById("message").addEventListener(
+  "keydown", (event) => {
+    if (event.key === "Enter") sendMessage();
+  }
+);
+
+socket.on("newMessage", (data) => {
+  addMessage(data.username, data.message);
+});
+
+socket.on("partnerJoined", (username) => {
+  document.getElementById("status").textContent =
+    "Connected to " + username;
+  addMessage("System", "Your partner joined.");
+});
+
+socket.on("partnerLeft", () => {
+  document.getElementById("status").textContent =
+    "Partner disconnected.";
+  addMessage("System", "Your partner left.");
+});
+
+function leaveChat() {
+  socket.emit("leaveRoom");
+  currentRoom = null;
+
+  document.getElementById("chat").style.display = "none";
+  document.getElementById("home").style.display = "block";
+}
+
+</script>
+
+</body>
+</html>
